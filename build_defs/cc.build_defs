@@ -14,10 +14,20 @@ def _generateTURule(name:str, src:str, out:str=None, hdrs:list, deps:list, flags
     """
     Generates a translation unit for the given source with the given compiler function.
     """
-    if(looks_like_build_label(src) and src.count("+") == 0): # Only allow single file labels or literal files.
-        log.fatal("Given source: '" + src + "' is a build label. Must be a file.")
 
-    suffix = src.replace('/', '_').replace('.', '_').replace(':', '_').replace('|', '_')
+    # Use the src filename as the suffix
+    suffix = src
+
+    if(looks_like_build_label(src) and src.count("+") == 0): # Only allow single file labels or literal files.
+        outs = get_outs(src)
+        if(len(outs) != 1): # Check if the given label is not a single file after all.
+            log.fatal("Given source: '" + src + "' has multiple outputs. Must be a single file.")
+        
+        # A build rule that only outputs one file, use it as the suffix.
+        suffix = get_outs(src)[0]
+
+    # Strip any disallowed characters from the suffix.
+    suffix = suffix.replace('/', '_').replace('.', '_').replace(':', '_').replace('|', '_')
     if(not out):
         out = suffix + CONFIG.CC.OBJECT_EXTENSION
 
@@ -57,11 +67,6 @@ def _generateLinkRule(name:str, out:str, deps:list, flags:list, labels:list, sha
     """
     Generates a link step using the given linker function.
     """
-
-    # # Set output name if not given.
-    # if not out:
-    #     out = f'{name}.so' if name.startswith('lib') else f'lib{name}.so'
-    #     out = name + CONFIG.CC.SHARED_LIB_EXTENSION if name.startswith('lib') else "lib" + name + CONFIG.CC.SHARED_LIB_EXTENSION
         
     labels += ["cc:ld:" + flag for flag in flags]
 
@@ -103,6 +108,12 @@ def _getExpandSrcsPreBuild(name:str, srcs:list, hdrs:list, deps:list, flags:list
             # If not, fail instead of trying to handle misformed inputs.
             if(len(foundSrcs) == 0):
                log.fatal(label + sep + named + " has no outputs")
+            
+            # Check if there is only one output, to avoid having to call individual labels.
+            if(len(foundSrcs) == 1):
+                srcRule = _generateTURule(name=name, src=label, hdrs=hdrs, deps=deps, flags=flags, labels=labels, compiler=compiler, test_only=test_only)
+                add_dep(callerName, srcRule, True)
+                continue
 
             # Generate build rule for each source.
             for src in foundSrcs:
@@ -177,7 +188,6 @@ def cc_library(name:str, srcs:list=[], hdrs:list=[], private_hdrs:list=[], deps:
 
     # Define out name if not defined.
     if not out:
-        # out = f'{name}.a' if name.startswith('lib') else f'lib{name}.a'
         out = name + CONFIG.CC.ARCHIVE_EXTENSION if name.startswith('lib') else "lib" + name + CONFIG.CC.ARCHIVE_EXTENSION
 
     if alwayslink:
@@ -230,7 +240,7 @@ def cc_library(name:str, srcs:list=[], hdrs:list=[], private_hdrs:list=[], deps:
         archiver=archiver
     )
 
-    # separate archive filegroup to attach dependencies.
+    # Separate archive filegroup to attach dependencies.
     archiveFilegroup = filegroup(
         name=tag(name,"as"),
         srcs=[archiveRule],

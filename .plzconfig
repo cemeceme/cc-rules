@@ -4,6 +4,8 @@ version = >=17.12.7
 
 [PluginDefinition]
 name = cc
+Description = A compatible alternative to the official please cc-rules 
+DocumentationSite = "https://github.com/cemeceme/cc-rules"
 
 [Plugin "gcc"]
 Target = //plugins:gcc
